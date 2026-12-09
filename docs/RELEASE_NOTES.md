@@ -2,7 +2,7 @@
 
 ## Version 1.5.0 - Application Profiles for Reaction Prediction
 
-**Unreleased**
+**Release date** December 9, 2026
 
 ### Updates
 
