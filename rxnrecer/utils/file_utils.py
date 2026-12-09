@@ -7,8 +7,10 @@ import hashlib
 import json
 import shutil
 import subprocess
+from tempfile import TemporaryDirectory
 import numpy as np
 import pandas as pd
+import requests
 from pathlib import Path
 from typing import  Dict,  Any
 from Bio import SeqIO
@@ -327,15 +329,12 @@ def downlod(
     allow_overwrite: bool = False,
 ) -> None:
     """
-    Download a file using aria2c if available.
-
-    - Uses multiple connections for speed by default.
-    - If aria2c is missing, prints guidance and raises an error.
+    Download a file with aria2c or use the packaged HTTP downloader.
 
     Args:
         download_url: Source URL
         save_file: Destination file path
-        verbos: Print verbose aria2c output if True
+        verbos: Print download details if True
         connections: Parallel connections for aria2c (-x/-s)
         timeout: Per-connection timeout (seconds)
         allow_overwrite: Overwrite existing file if True
@@ -343,19 +342,31 @@ def downlod(
     dest_dir = os.path.dirname(save_file) or "."
     ensure_dir(dest_dir)
 
-    aria2c_path = shutil.which('aria2c')
-    if not aria2c_path:
-        msg = (
-            "aria2c not found. Please install aria2 (e.g., `sudo apt install aria2` or "
-            "`conda install -c conda-forge aria2`)."
-        )
-        print(msg)
-        raise RuntimeError(msg)
-
     # If not allowed to overwrite and file already exists, skip
     if not allow_overwrite and os.path.exists(save_file):
         if verbos:
             print(f"Skip existing file: {save_file}")
+        return
+
+    aria2c_path = shutil.which('aria2c')
+    if not aria2c_path:
+        if verbos:
+            print(f"Downloading {download_url} to {save_file} over HTTP")
+        with TemporaryDirectory(dir=dest_dir) as tmp_dir:
+            partial = Path(tmp_dir) / "download"
+            with requests.get(download_url, stream=True, timeout=timeout) as response:
+                response.raise_for_status()
+                with partial.open("wb") as handle:
+                    for chunk in response.iter_content(chunk_size=1024 * 1024):
+                        handle.write(chunk)
+            if allow_overwrite:
+                partial.replace(save_file)
+            else:
+                # Publish the complete file without replacing a concurrent download.
+                try:
+                    os.link(partial, save_file)
+                except FileExistsError:
+                    pass
         return
 
     file_name = os.path.basename(save_file)
@@ -422,11 +433,22 @@ def read_json_as_object(file_path: str) -> object:
 
 
 
-def get_cache_filename(input_file, mode, output_format):
+def get_cache_filename(
+    input_file,
+    mode,
+    output_format,
+    # S2 profile 05 | Cache parameter
+    s2_profile="standard",
+):
     """Generate cache filename based on hash of input file content, mode and output format"""
     try:
         with open(input_file, 'rb') as f:
             file_content = f.read()
+        # S2 profile 05 | Keep a separate cache for each non-default strategy
+        if s2_profile != "standard":
+            cache_key = f"{file_content}_{mode}_{output_format}_{s2_profile}"
+            return f"cache_{hashlib.md5(cache_key.encode()).hexdigest()}"
+
         # Generate hash using file content, mode and output format
         content_hash = hashlib.md5(f'{file_content}_{mode}_{output_format}'.encode()).hexdigest()
         return f"cache_{content_hash}"

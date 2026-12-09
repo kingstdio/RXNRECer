@@ -1,5 +1,18 @@
 # RXNRECer Release Notes
 
+## Version 1.5.0 - Application Profiles for Reaction Prediction
+
+**Unreleased**
+
+### Updates
+
+- Added `--profile` for application-specific reaction reporting in S2 and S3. `annotation-precision-first` favors fewer false positives for functional annotation. `screening-recall-first` retains all concrete reaction candidates from the ensemble for screening. `standard` preserves the default behavior.
+- Separated cached results by prediction profile so the same FASTA can be run with different selection rules.
+- Switched Rhea reaction retrieval to the official ExPASy bulk downloads and fixed SMILES TSV parsing to retain the first record.
+- Included the S1 benchmark preprocessing notebook in the repository and source distribution. UniProt snapshot downloads use the packaged HTTPS downloader when `aria2c` is unavailable.
+
+---
+
 ## Version 1.4.2 - Public Package Cleanup
 
 **Release Date**: July 21, 2026  

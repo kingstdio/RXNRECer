@@ -9,6 +9,8 @@ data/
 ├── cpd_svg/           # Compound SVG representations
 ├── dict/              # Dictionary files for mapping and lookup
 ├── datasets/          # Training and validation datasets
+├── preprocessing/     # S1 benchmark dataset preparation
+│   └── s1_prepare_task_dataset.ipynb
 ├── uniprot/           # UniProt protein sequence data
 ├── rxn_json/          # Reaction data in JSON format
 ├── sample/            # Sample data files for testing
@@ -16,6 +18,14 @@ data/
 ├── rhea/              # Rhea reaction database
 └── feature_bank/      # Pre-computed feature vectors
 ```
+
+## S1 dataset preprocessing
+
+Open [`s1_prepare_task_dataset.ipynb`](preprocessing/s1_prepare_task_dataset.ipynb) from an RXNRECer checkout or source archive. Run its kernel in the project environment with `pandarallel` and `pyarrow` installed. The notebook reads the January 2018 and January 2024 Swiss-Prot snapshots and builds the train, test, and validation splits and their label dictionaries.
+
+Use `FIRST_TIME_RUN = True` to download missing inputs. The package can download the UniProt snapshots over HTTPS and uses `aria2c` when available. Building the Rhea cache also requires `ds_chebi_cpd.feather` from the data bundle. Fresh downloads use the UniProt–Rhea mappings and Rhea data available at run time, which can differ from the original benchmark inputs.
+
+The default `OUTPUT_DIR` is `data/datasets/task240524_rebuild/`. The notebook creates the output directory and validation fold directories when it writes the files.
 
 ## 📥 Download Instructions
 

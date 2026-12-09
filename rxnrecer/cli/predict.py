@@ -27,6 +27,13 @@ if __package__ in {None, ""}:
 
 from rxnrecer.config import config as cfg
 
+PROFILE_STRATEGIES = {
+    "standard": "standard",
+    "annotation-precision-first": "precision",
+    "screening-recall-first": "recall",
+}
+
+
 def load_model(model_weight_path=None, device=None):
     
     
@@ -220,6 +227,8 @@ def _predict_chunk_worker(
     device: str,
     progress_desc: str | None = None,
     progress_position: int | None = None,
+    # S2 profile 03 | Worker parameter
+    s2_profile="standard",
 ) -> pd.DataFrame:
     model, mcfg = load_model(model_weight_path=model_weight_path, device=device)
     return single_batch_run_prediction(
@@ -233,10 +242,19 @@ def _predict_chunk_worker(
         progress_desc=progress_desc,
         progress_position=progress_position,
         devices=None,
+        s2_profile=s2_profile,
     ).drop_duplicates(subset=["input_id"], keep="first")
 
 
-def step_by_step_prediction(input_data, mode='s1', batch_size=100,  rxn_details=True, devices=None, split_mode="balanced_length") -> pd.DataFrame:
+def step_by_step_prediction(
+    input_data,
+    mode='s1',
+    batch_size=100,
+    rxn_details=True,
+    devices=None,
+    split_mode="balanced_length",
+    s2_profile="standard",
+) -> pd.DataFrame:
     if mode == 's3':
         if not cfg.LLM_API_KEY or not cfg.LLM_API_URL:
             print("Error: LLM API key and URL are required for S3 mode!")
@@ -262,6 +280,7 @@ def step_by_step_prediction(input_data, mode='s1', batch_size=100,  rxn_details=
         rxn_details=rxn_details,
         devices=devices,
         split_mode=split_mode,
+        s2_profile=s2_profile,
     )
     fres = fres.drop_duplicates(subset=['input_id'], keep='first')
     return fres
@@ -281,6 +300,7 @@ def single_batch_run_prediction(
     progress_position=None,
     devices=None,
     split_mode="balanced_length",
+    s2_profile="standard",
 ) -> pd.DataFrame:
 
     """
@@ -310,6 +330,8 @@ def single_batch_run_prediction(
                         device_name,
                         f"Predicting on {device_name}",
                         worker_idx,
+                        # S2 profile 03 | Forward into each worker process
+                        s2_profile=s2_profile,
                     )
                     for worker_idx, (chunk, device_name) in enumerate(zip(chunks, device_list))
                 ]
@@ -366,7 +388,12 @@ def single_batch_run_prediction(
     # Ensemble learning
     if mode == 's2':
         print('Running RXNRECer-S2 ...')
-        res_df_s2 = get_ensemble(input_df=input_df[['uniprot_id', 'seq']], rxnrecer_df=res_df_s1)  # Ensemble learning
+        res_df_s2 = get_ensemble(
+            input_df=input_df[['uniprot_id', 'seq']],
+            rxnrecer_df=res_df_s1,
+            # S2 profile 03 | Use the strategy for S2
+            s2_profile=s2_profile,
+        )
         # Get reaction details
         rxn_bank = pd.read_feather(cfg.FILE_RHEA_REACTION)
         res_df_s2= butils.get_rxn_details_batch(df_rxns=res_df_s2, rxn_bank=rxn_bank, rxn_id_column='RXNRECer')
@@ -380,7 +407,12 @@ def single_batch_run_prediction(
     
     if mode == 's3':
         print('Running RXNRECer-S3 ...')
-        res_df_s2 = get_ensemble(input_df=input_df[['uniprot_id', 'seq']], rxnrecer_df=res_df_s1).rename(columns={'RXNRECer': 'RXNRECer-S2'})
+        res_df_s2 = get_ensemble(
+            input_df=input_df[['uniprot_id', 'seq']],
+            rxnrecer_df=res_df_s1,
+            # S2 profile 03 | Use the strategy for the S2 stage of S3
+            s2_profile=s2_profile,
+        ).rename(columns={'RXNRECer': 'RXNRECer-S2'})
         s3_input_df = res_df_s2.merge(res_df_s1[['input_id', 'RXNRECer']].rename(columns={'RXNRECer': 'RXNRECer-S1'}), on='input_id', how='left'
                             ).merge(input_df.rename(columns={'uniprot_id': 'input_id'}), on='input_id', how='left')
         res_df_s3 = llm_qa.batch_chat(res_rxnrecer=s3_input_df, api_key=cfg.LLM_API_KEY, api_url=cfg.LLM_API_URL, llm_model=cfg.LLM_MODEL)
@@ -438,7 +470,12 @@ def refine_prediction_table(
 # endregion
 
 
-def get_ensemble(input_df, rxnrecer_df):
+def get_ensemble(
+    input_df,
+    rxnrecer_df,
+    # S2 profile 02 | Ensemble parameter
+    s2_profile="standard",
+):
     import pandas as pd
     from rxnrecer.config import config as cfg
     from rxnrecer.lib.ml import mlpredict as predRXN
@@ -500,7 +537,9 @@ def get_ensemble(input_df, rxnrecer_df):
         rxn_recer=x.RXNRECer_with_prob,
         rxn_msa=x.rxn_msa,
         rxn_catfam=x.rxn_catfam,
-        rxn_ecrecer=x.rxn_ecrecer
+        rxn_ecrecer=x.rxn_ecrecer,
+        # S2 profile 02 | Forward to the reaction filter
+        s2_profile=s2_profile,
     ), axis=1)
 
     # Extract ensemble results into two columns:
@@ -518,62 +557,66 @@ def get_ensemble(input_df, rxnrecer_df):
     return refine_prediction_table(res_df)
     
 
-def integrateEnsemble(esm, t5, rxn_recer, rxn_msa, rxn_catfam, rxn_ecrecer):
+def integrateEnsemble(
+    esm,
+    t5,
+    rxn_recer,
+    rxn_msa,
+    rxn_catfam,
+    rxn_ecrecer,
+    s2_profile="standard",
+):
     """Merge reaction probabilities from direct and auxiliary predictors."""
-    # -------------------------------
 
-    # -------------------------------
 
     aggregated = defaultdict(list)
     for prediction in (esm[0], t5[0]):
-
         rhea_ids = prediction[0] if prediction[0] is not None else '-'
         aggregated[rhea_ids].append(prediction[1])
-    
-    # -------------------------------
-
-    # -------------------------------
 
     for rhea_id, prob in rxn_recer.items():
         key = rhea_id if rhea_id is not None else '-'
         aggregated[key].append(prob)
     
-    # -------------------------------
-
-    # -------------------------------
-
     group_max_prob = {group: max(probs) for group, probs in aggregated.items()}
-    
-    # -------------------------------
-
-    # -------------------------------
     direct_prob = {}
     for group, prob in group_max_prob.items():
 
         for rhea_id in group.split(';'):
 
             direct_prob[rhea_id] = max(direct_prob.get(rhea_id, 0), prob)
-    
-    # -------------------------------
-
-    # -------------------------------
 
     ec_ids = set(f"{rxn_msa};{rxn_catfam};{rxn_ecrecer}".split(';'))
-
     ec_prob = {rhea_id: 0.7777 for rhea_id in ec_ids}
-    
-    # -------------------------------
-
-    # -------------------------------
 
     merged_probs = {}
     for mapping in (ec_prob, direct_prob):
         for rhea_id, prob in mapping.items():
             merged_probs[rhea_id] = max(merged_probs.get(rhea_id, 0), prob)
     
-    # -------------------------------
+    # S2 profile 01 | Select reactions after merging scores
+    s2_profile = PROFILE_STRATEGIES.get(s2_profile, s2_profile)
+    if s2_profile != "standard":
+        candidates = {
+            rxn: score
+            for rxn, score in merged_probs.items() if rxn.startswith("RHEA:")
+        }
+        if s2_profile == "precision":
+            retrieval_reactions = ";".join((esm[0][0] or "", t5[0][0] or "", rxn_msa))
+            ec_reactions = ";".join((rxn_catfam, rxn_ecrecer))
+            evidence_groups = (
+                set(rxn_recer),
+                set(retrieval_reactions.split(";")),
+                set(ec_reactions.split(";")),
+            )
+            candidates = {
+                rxn: score
+                for rxn, score in candidates.items()
+                if rxn_recer.get(rxn, 0.0) >= 0.90
+                or sum(rxn in group for group in evidence_groups) >= 2
+            }
+        merged_probs = candidates or {"-": rxn_recer.get("-", 0.0)}
 
-    # -------------------------------
     sorted_result = dict(sorted(merged_probs.items(), key=lambda item: item[1], reverse=True))
     return sorted_result
 
@@ -581,6 +624,7 @@ def integrateEnsemble(esm, t5, rxn_recer, rxn_msa, rxn_catfam, rxn_ecrecer):
 
 def main():
     """Main function for command line interface"""
+    from rxnrecer import __version__
     from rxnrecer.config import config as cfg
     from rxnrecer.utils import file_utils as ftool
 
@@ -611,7 +655,13 @@ Examples:
     parser.add_argument('-f', '--format', type=str, choices=['tsv', 'json'], default='tsv', help='Output format: tsv or json (default: tsv)')
     parser.add_argument('-m', '--mode', type=str, choices=['s1', 's2', 's3'], default='s1', help='Prediction mode: s1 (basic), s2 (detailed), s3 (LLM reasoning) (default: s1)')
     parser.add_argument('-b', '--batch_size', type=int, default=100, help='Batch size for processing (default: 100)')
-    parser.add_argument('-v', '--version', action='version', version='RXNRECer 1.4.2')
+    parser.add_argument('-v', '--version', action='version', version=f'RXNRECer {__version__}')
+    parser.add_argument(
+        "--profile",
+        choices=PROFILE_STRATEGIES,
+        default="standard",
+        help="Prediction profile for functional annotation or candidate screening (default: standard).",
+    )
     
 
     if len(sys.argv) == 1:
@@ -619,6 +669,9 @@ Examples:
         return
     
     args = parser.parse_args()
+    s2_profile = PROFILE_STRATEGIES[args.profile]
+    if args.mode == "s1" and s2_profile != "standard":
+        parser.error("Non-default --profile values require --mode s2 or s3")
     args.output_file = normalize_output_file(args.output_file, args.format)
     
 
@@ -638,7 +691,7 @@ Examples:
         os.makedirs(output_dir)
     
 
-    print("RXNRECer v1.4.2 - Enzyme Reaction Prediction")
+    print(f"RXNRECer v{__version__} - Enzyme Reaction Prediction")
     print(f"Input file: {args.input_fasta}")
     print(f"Output file: {args.output_file}")
     print(f"Output format: {args.format}")
@@ -649,7 +702,12 @@ Examples:
 
     cache_file_name = None
     if cfg.CACHE_ENABLED:
-        cache_file_name = ftool.get_cache_filename(input_file=args.input_fasta, mode=args.mode, output_format=args.format)
+        cache_file_name = ftool.get_cache_filename(
+            input_file=args.input_fasta,
+            mode=args.mode,
+            output_format=args.format,
+            s2_profile=s2_profile,
+        )
         if cache_file_name and ftool.check_cache(cache_file_name):
             res = ftool.load_from_cache(cache_file_name)
             if res is not None:
@@ -668,13 +726,13 @@ Examples:
         res = step_by_step_prediction(
             input_data=args.input_fasta, 
             mode=args.mode, 
-            batch_size=args.batch_size
+            batch_size=args.batch_size,
+            s2_profile=s2_profile,
         )
         
 
         save_data(res, args.output_file, args.format)
         
-
         if cfg.CACHE_ENABLED and cache_file_name:
             ftool.save_to_cache(res, cache_file_name)
         

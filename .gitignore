@@ -524,6 +524,8 @@ scripts/*.lo
 # Jupyter notebook files
 *.ipynb
 !examples/*.ipynb
+!data/preprocessing/
+!data/preprocessing/s1_prepare_task_dataset.ipynb
 
 # Development and build related files that users don't need
 *.sif

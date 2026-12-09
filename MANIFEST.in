@@ -4,6 +4,9 @@ include docs/INSTALL.md
 include docs/LLM_API_SETUP.md
 include docs/RELEASE_NOTES.md
 include docs/WEB_API_DEPLOYMENT.md
+include ckpt/README.md
+include data/README.md
+include data/preprocessing/s1_prepare_task_dataset.ipynb
 recursive-include examples *.md *.py
 recursive-include results *.md .gitkeep
 recursive-include extools/msa *.md

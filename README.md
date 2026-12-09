@@ -5,11 +5,11 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![PyPI](https://img.shields.io/badge/PyPI-rxnrecer-blue.svg)](https://pypi.org/project/rxnrecer/)
 
-**RXNRECer v1.4.2** is a deep learning framework for predicting enzyme-catalyzed reactions directly from protein sequences.
-It is the official implementation of  
+**RXNRECer** is a deep learning framework for predicting enzyme-catalyzed reactions directly from protein sequences.
+It is the official implementation of
 **“RXNRECer: Active Learning with Protein Language Models for Fine-Grained Enzyme Reaction Prediction.”**
 
-🎉 **Now available on PyPI for easy installation!**
+The published package is available on PyPI. See the [release notes](docs/RELEASE_NOTES.md) for **v1.5.0** updates.
 
 ---
 
@@ -116,6 +116,7 @@ rxnrecer -i input.fasta -o output.json -m s3 -f json
 ```
 
 ### ⏱ Expected Runtime (Demo)
+
 - S1 / S2 inference: ~1–3 minutes for ~100 proteins (tested on a typical workstation: 32 GB RAM + 1×GPU)
 - S3 (LLM reasoning): +5–30 seconds / protein (depends on API latency and chosen LLM)
 - Training: not included in the demo
@@ -146,8 +147,22 @@ Options:
   -f, --format         Output format: tsv or json (default: tsv)
   -m, --mode           Prediction mode: s1, s2, or s3 (default: s1)
   -b, --batch_size     Batch size for processing (default: 100)
+  --profile {standard,annotation-precision-first,screening-recall-first}
+                       Prediction profile (default: standard)
   -v, --version        Show version
 ```
+
+### Prediction profiles
+
+Use `--profile` to select a profile for your application. Reaction selection takes place in the ensemble stage, so the two application-specific profiles are available in S2 and S3.
+
+| Profile | Reactions reported |
+| --- | --- |
+| `standard` (default) | Uses the existing S2 ensemble and its enzyme/non-enzyme decision. |
+| `annotation-precision-first` | Favors fewer false positives for functional annotation. Keeps reactions with an S1 score of at least `0.90` or support from at least two evidence groups. The groups are S1, nearest-neighbor retrieval (ESM, T5, DIAMOND), and EC-based prediction (CatFam, ECRECer). |
+| `screening-recall-first` | Favors broad coverage for candidate screening. Keeps every concrete Rhea candidate from the ensemble, including reactions supported by a single source. |
+
+With either application-specific profile, `-` indicates that no reaction met its selection rule. Each profile uses a separate result cache.
 
 ### Examples
 
@@ -160,6 +175,10 @@ rxnrecer -i proteins.fasta -o results.tsv -b 50
 
 # JSON output
 rxnrecer -i proteins.fasta -o results.json -f json
+
+# Choose a prediction profile for annotation or candidate screening
+rxnrecer -i proteins.fasta -m s2 --profile annotation-precision-first -o results.annotation.tsv
+rxnrecer -i proteins.fasta -m s2 --profile screening-recall-first -o results.screening.tsv
 
 # Use default output path
 rxnrecer -i proteins.fasta -m s1
@@ -179,12 +198,14 @@ MKLIVWALLLLAAWAVERSKEPVSGAQLAEELSVSRQVIVQDIAYLRSLGYNIVATPRGYVLAGG
 ### Output Formats
 
 **TSV Output (S1/S2):**
+
 ```tsv
 input_id	RXNRECer	RXNRECer_with_prob	rxn_details
 P12345	RHEA:24076;RHEA:14709	0.9999;0.9999	[reaction details]
 ```
 
 **JSON Output (S3):**
+
 ```json
 [
   {
@@ -198,6 +219,7 @@ P12345	RHEA:24076;RHEA:14709	0.9999;0.9999	[reaction details]
 ## 🆕 Advanced Features
 
 ### Smart Caching
+
 Results are automatically cached for faster repeated predictions:
 
 ```bash
@@ -209,6 +231,7 @@ rxnrecer-cache clear --all
 ```
 
 ### Data Management
+
 Easy data and model file management:
 
 ```bash
@@ -223,8 +246,6 @@ rxnrecer-download-data --force
 
 ```
 RXNRECer/                               # Project root (release)
-├── .github/                            # CI/CD workflows
-│   └── workflows/
 ├── rxnrecer/                           # Main Python package
 │   ├── cli/                            # Command-line interface
 │   ├── config/                         # Configuration
@@ -244,12 +265,14 @@ RXNRECer/                               # Project root (release)
 │   ├── ec/                             # EC-related resources
 │   └── msa/                            # MSA binaries (e.g., diamond)
 │
-├── data/                               # Data files (download required)
+├── data/                               # Preprocessing and runtime data
 │   ├── chebi/                          # ChEBI database
 │   ├── cpd_svg/                        # Compound SVG files
 │   ├── datasets/                       # Training datasets
 │   ├── dict/                           # Dictionary files
 │   ├── feature_bank/                   # Feature bank
+│   ├── preprocessing/                  # S1 benchmark dataset preparation
+│   │   └── s1_prepare_task_dataset.ipynb
 │   ├── rhea/                           # RHEA database
 │   ├── rxn_json/                       # Reaction JSON files
 │   ├── sample/                         # Sample data
@@ -274,6 +297,8 @@ RXNRECer/                               # Project root (release)
 └── .gitignore                          # Git ignore rules
 ```
 
+To rebuild the S1 benchmark inputs and splits, use the [preprocessing notebook](data/preprocessing/s1_prepare_task_dataset.ipynb) and the setup instructions in the [data guide](data/README.md#s1-dataset-preprocessing).
+
 ## 🔧 Configuration
 
 For S3 mode, configure an OpenAI-compatible chat-completions endpoint. This can be a hosted provider, an institutional gateway, or a local server such as vLLM or SGLang.
@@ -295,7 +320,7 @@ export LLM_API_KEY="EMPTY"
 export LLM_MODEL="local-rxnrecer-llm"
 ```
 
-See **[LLM API Setup](docs/LLM_API_SETUP.md)** for hosted-provider examples, local vLLM/SGLang setup, model-version selection, reproducibility notes, and troubleshooting. For general provider-side API key and endpoint setup, the AIML API documentation (<https://docs.aimlapi.com/>) is also a useful reference.
+See **[LLM API Setup](docs/LLM_API_SETUP.md)** for hosted-provider examples, local vLLM/SGLang setup, model-version selection, reproducibility notes, and troubleshooting. For general provider-side API key and endpoint setup, the AIML API documentation ([https://docs.aimlapi.com/](https://docs.aimlapi.com/)) is also a useful reference.
 
 S3 explanations are intended as human-readable evidence summaries for expert interpretation. They should not be treated as experimental validation or as ground-truth benchmark labels.
 
@@ -314,14 +339,17 @@ cfg.LLM_MODEL = "provider/model-version"
 ## 📦 Installation Options
 
 ### PyPI Installation (Recommended)
+
 ```bash
 pip install rxnrecer
 ```
 
 ### GitHub Installation (Latest)
+
 ```bash
 pip install git+https://github.com/kingstdio/RXNRECer.git
 ```
+
 - 🔧 **Development**: Latest development version
 - 🔧 **Custom**: For advanced users
 

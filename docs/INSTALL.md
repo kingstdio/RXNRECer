@@ -1,6 +1,6 @@
 # RXNRECer Installation Guide
 
-**Version 1.4.2**
+**Version 1.5.0**
 
 ## 🚀 Quick Installation
 
@@ -42,7 +42,7 @@ For RXNRECer v1.4.0, the following environment provides a known-good reference c
 | scikit-learn | 1.5.1 |
 | Apptainer | 1.5.0 |
 
-These versions document the validated environment for this release; they are not permanent requirements for future releases. A reproducible installation should use:
+The table records the environment validated for v1.4.0. For v1.5.0, use the current package requirements and record the versions resolved for your run:
 
 - a Python version supported by the current package metadata;
 - NumPy 1.x for the current release;
@@ -50,7 +50,7 @@ These versions document the validated environment for this release; they are not
 - the dependencies resolved from the same tagged RXNRECer release; and
 - Apptainer or SingularityCE when running the complete S2/S3 workflow.
 
-For newer GPU architectures, select a PyTorch/CUDA build that supports the installed hardware and driver, then verify RXNRECer in that environment. This keeps future releases able to follow current hardware support while preserving a concrete reference for the present release. When reproducing or reporting a run, record the resolved environment:
+For newer GPU architectures, select a PyTorch/CUDA build that supports the installed hardware and driver, then verify RXNRECer in that environment. When reproducing or reporting a run, record the resolved environment:
 
 ```bash
 python -m pip freeze > rxnrecer-environment.txt
@@ -165,12 +165,17 @@ rxnrecer -i input.fasta -o output.tsv -m s1
 # Enhanced prediction (S2 mode)
 rxnrecer -i input.fasta -o output.tsv -m s2
 
+# Functional annotation with precision-first reaction selection
+rxnrecer -i input.fasta -o output.annotation.tsv -m s2 --profile annotation-precision-first
+
 # Advanced prediction (S3 mode)
 rxnrecer -i input.fasta -o output.json -m s3 -f json
 
 # Get help
 rxnrecer --help
 ```
+
+See [prediction profiles](../README.md#prediction-profiles) for the default, functional annotation, and candidate screening options.
 
 ### Python API
 
@@ -187,7 +192,17 @@ success = rxnrecer.predict(
 )
 ```
 
+To select a prediction profile from Python, pass its name as `s2_profile` to `step_by_step_prediction`:
+
+```python
+from rxnrecer.cli.predict import step_by_step_prediction
+
+results = step_by_step_prediction("input.fasta", mode="s2", s2_profile="screening-recall-first")
+```
+
 ### Jupyter Notebook
+
+For benchmark dataset preparation, follow the [S1 preprocessing guide](../data/README.md#s1-dataset-preprocessing).
 
 ```python
 from rxnrecer.config import config as cfg

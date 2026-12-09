@@ -16,8 +16,8 @@ from pathlib import Path
 from typing import Any
 
 # Version information
-__version__ = "1.4.2"
-__version_info__ = (1, 4, 2)
+__version__ = "1.5.0"
+__version_info__ = (1, 5, 0)
 
 def get_version():
     """Get the version string."""
@@ -29,7 +29,7 @@ def get_version_info():
 
 def get_full_version():
     """Get the full version string with build info."""
-    return f"{__version__} (2026-07-21)"
+    return f"{__version__} (2026-12-09)"
 
 __author__ = "Zhenkun Shi"
 __email__ = "zhenkun.shi@tib.cas.cn"

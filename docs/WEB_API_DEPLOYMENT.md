@@ -50,6 +50,7 @@ For local runs, record:
 - Data and model bundle version.
 - Input FASTA file.
 - Selected mode (`s1`, `s2`, or `s3`).
+- Selected [prediction profile](../README.md#prediction-profiles) for local S2 or S3 runs (`standard`, `annotation-precision-first`, or `screening-recall-first`).
 - Hardware and runtime configuration for large jobs.
 - Output TSV/JSON files.
 - LLM provider, model name/version, and decoding settings if S3 is enabled.
